@@ -128,7 +128,7 @@ function TabPages() {
     <Tab.Navigator screenOptions={{ headerRight: Online }}>
       <Tab.Screen name="Dashboard" component={DashboardPage} options={{ tabBarIcon: DashboardIcon }} />
       {can('patients.view') && <Tab.Screen name="Patients" component={PatientsPage} options={{ tabBarIcon: PatientsIcon }} />}
-      {can('calls.view') && <Tab.Screen name="Calls" component={CallsPage} options={{ tabBarIcon: CallsIcon }} />}
+      {(can('calls.view') || can('calls.make')) && <Tab.Screen name="Calls" component={CallsPage} options={{ tabBarIcon: CallsIcon }} />}
       <Tab.Screen name="More" component={MorePage} options={{ tabBarIcon: MoreIcon }} />
     </Tab.Navigator>
   );

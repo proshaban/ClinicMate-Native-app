@@ -120,8 +120,8 @@ object CallCenter {
   private var slowing = false
   private val slow = Runnable { if (wanted && !ready) set(state.copy(status = Status.RECONNECTING)) }
 
-  /** The client, and the patient if any, to call once connected. */
-  private var toDial: Pair<String, String?>? = null
+  /** The call to ask the backend for once connected. */
+  private var toDial: JSONObject? = null
   private val tooLate = Runnable {
     if (toDial != null) notice("There is no connection right now. Try the call again later.")
     toDial = null
@@ -584,11 +584,17 @@ object CallCenter {
 
   // ── What the person does ──────────────────────────────────────────────
 
-  /** Calls a client, about one patient if given. While still connecting, the call waits for that. */
-  fun dial(clientId: String, patientId: String?) {
+  /** Calls a client, about one patient if given. */
+  fun dial(clientId: String, patientId: String?) = dial(JSONObject().put("clientId", clientId).put("patientId", patientId))
+
+  /** Calls any Indian number, given as its 10 digits. */
+  fun dialNumber(phone: String) = dial(JSONObject().put("phone", phone))
+
+  /** While still connecting, the call waits for that. */
+  private fun dial(whom: JSONObject) {
     if (state.call != null) return notice("Finish the call you are on first")
     if (!session.wantsOnline) return notice("Go online first, then call again")
-    toDial = clientId to patientId
+    toDial = whom.put("type", "dial")
     main.removeCallbacks(tooLate)
     main.postDelayed(tooLate, DIAL_WAIT_MS)
     dialNow()
@@ -598,10 +604,9 @@ object CallCenter {
   }
 
   private fun dialNow() {
-    val (clientId, patientId) = toDial ?: return
+    val call = toDial ?: return
     if (!ready) return
     // Not from the pocket: the microphone opens only while the app is on screen
-    val call = JSONObject().put("type", "dial").put("clientId", clientId).put("patientId", patientId)
     if (MainActivity.visible && !send(call)) return
     toDial = null
     main.removeCallbacks(tooLate)

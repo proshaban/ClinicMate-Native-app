@@ -71,6 +71,10 @@ class ClinicModule(private val context: ReactApplicationContext) : NativeClinicS
     main.post { CallCenter.dial(clientId, patientId) }
   }
 
+  override fun dialNumber(phone: String) {
+    main.post { CallCenter.dialNumber(phone) }
+  }
+
   override fun openCallScreen() {
     main.post { CallCenter.openCallScreen() }
   }

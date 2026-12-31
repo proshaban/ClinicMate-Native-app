@@ -9,7 +9,9 @@ import { getToken } from './api';
  */
 
 const KEPT_MS = 24 * 3600_000;
-const KEPT = new Set(['/api/auth/me', '/api/dashboard']);
+/** The number the dialer called last */
+export const DIALLED = 'dialled';
+const KEPT = new Set(['/api/auth/me', '/api/dashboard', DIALLED]);
 /** These only without filters */
 const LISTS = new Set(['/api/patients', '/api/calls']);
 

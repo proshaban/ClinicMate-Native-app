@@ -55,7 +55,7 @@ The backend's address is `API_URL` in `android/app/build.gradle`. For a single b
 
 Switch to **Online** at the top. From then on calls ring on the phone at any hour, also when the app is closed or the phone is locked. It stays that way until you switch it off or log out.
 
-**Call back**, next to every call in the history, rings the caller from the clinic's number. The caller need not be a patient yet.
+**Call back**, next to every call in the history, rings the caller from the clinic's number. The caller need not be a patient yet. The **Dialer** tab beside the history calls any Indian number the same way; emergency numbers, short numbers and other countries do not work.
 
 | Button | What it does |
 |---|---|

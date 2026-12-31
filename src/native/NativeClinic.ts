@@ -21,6 +21,7 @@ export interface Spec extends TurboModule {
   goOnline(): void;
   goOffline(): void;
   dial(clientId: string, patientId: string | null): void;
+  dialNumber(phone: string): void;
   openCallScreen(): void;
   toast(text: string): void;
 

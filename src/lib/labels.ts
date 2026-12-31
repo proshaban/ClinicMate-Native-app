@@ -51,5 +51,13 @@ export const options = <K extends string>(labels: Record<K, string | { label: st
     label: typeof l === "string" ? l : l.label,
   }));
 
+/** The 10 digits of an Indian number, or null. The same rule as in Backend-CM/src/lib/phone.ts. */
+export function local10(typed: string): string | null {
+  if (!/^\+?\d+$/.test(typed) || /^\+(?!91)/.test(typed)) return null;
+  const digits = typed.replace(/^\+?0*/, '');
+  const national = digits.length === 12 ? digits.replace(/^91/, '') : digits;
+  return /^[1-9]\d{9}$/.test(national) ? national : null;
+}
+
 export const showPhone = (phone: string) => (/^\d{10}$/.test(phone) ? `${phone.slice(0, 5)} ${phone.slice(5)}` : phone);
 export const clientName = (c: { name: string | null; phone: string }) => c.name ?? showPhone(c.phone);

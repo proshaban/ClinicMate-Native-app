@@ -29,8 +29,9 @@ function subscribe(listener: () => void) {
 export const useCalls = () => useSyncExternalStore(subscribe, () => calls);
 
 export const toast = (text: string) => Native.toast(text);
-export const { dial, goOffline, openCallScreen } = {
+export const { dial, dialNumber, goOffline, openCallScreen } = {
   dial: (clientId: string, patientId?: string) => Native.dial(clientId, patientId ?? null),
+  dialNumber: (phone: string) => Native.dialNumber(phone),
   goOffline: () => Native.goOffline(),
   openCallScreen: () => Native.openCallScreen(),
 };
