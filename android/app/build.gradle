@@ -136,3 +136,9 @@ dependencies {
         implementation jscFlavor
     }
 }
+
+// CMake links NativeClinic into the app only when its generated code is already there.
+// Without this, a first build makes an app that closes as soon as it opens.
+tasks.configureEach { task ->
+    if (task.name.startsWith("configureCMake")) task.dependsOn("generateCodegenArtifactsFromSchema")
+}
