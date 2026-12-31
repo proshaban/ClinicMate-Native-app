@@ -22,9 +22,17 @@ import org.json.JSONObject
 enum class Status { OFFLINE, CONNECTING, ONLINE, RECONNECTING }
 
 /** Someone at the other end. */
-data class Other(val callId: String, val name: String?, val phone: String?, val patient: String?, val aiAnswers: Boolean) {
+data class Other(
+    val callId: String,
+    val name: String?,
+    val phone: String?,
+    val patient: String?,
+    val aiAnswers: Boolean,
+    /** What this phone's contacts call them. */
+    val saved: String? = null,
+) {
   val title: String
-    get() = patient ?: name ?: phone?.let(::showPhone) ?: "Unknown caller"
+    get() = patient ?: saved ?: name ?: phone?.let(::showPhone) ?: "Unknown caller"
 }
 
 data class ActiveCall(
@@ -147,6 +155,7 @@ object CallCenter {
   private lateinit var ear: Ear
   private lateinit var ringer: Ringer
   private val ringback = RingbackTone()
+  private lateinit var names: SavedNames
   private lateinit var awake: PowerManager.WakeLock
   private var wantsSpeaker = false
 
@@ -157,6 +166,7 @@ object CallCenter {
     if (session.wantsOnline && session.token != null) state = State(status = Status.ONLINE)
     ear = Ear(context) { follow() }
     ringer = Ringer(context)
+    names = SavedNames(context)
     awake =
         context.getSystemService(PowerManager::class.java)
             .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "clinicmate:online")
@@ -445,13 +455,24 @@ object CallCenter {
 
   private fun other(m: JSONObject): Other {
     val client = m.optJSONObject("client")
+    val callId = m.optString("callId")
     return Other(
-        callId = m.optString("callId"),
+        callId = callId,
         name = client?.text("name"),
         phone = client?.text("phone"),
         patient = m.optJSONObject("patient")?.text("name"),
         aiAnswers = m.optBoolean("aiAnswers"),
+        saved = (state.rings + listOfNotNull(state.call?.other)).firstOrNull { it.callId == callId }?.saved,
     )
+  }
+
+  /** Puts the saved name on the call once it is found, wherever the call is by then. */
+  private fun nameIt(other: Other) {
+    if (other.saved != null || other.phone == null) return
+    names.find(other.phone) { saved ->
+      val named = { it: Other -> if (it.callId == other.callId) it.copy(saved = saved) else it }
+      set(state.copy(rings = state.rings.map(named), call = state.call?.let { it.copy(other = named(it.other)) }))
+    }
   }
 
   private fun receive(m: JSONObject) {
@@ -479,6 +500,7 @@ object CallCenter {
         val ring = other(m)
         awoken()
         set(state.copy(rings = without + ring))
+        nameIt(ring)
         if (state.call == null) CallActivity.showIfAppIsOpen(context)
       }
       "dialling",
@@ -530,6 +552,7 @@ object CallCenter {
     }
     if (connected && !call.incoming && before?.connected != true) line?.connected()
     set(state.copy(rings = rings, call = call))
+    nameIt(call.other)
     CallService.refresh(context)
     if (connected) openAudio()
     if (!call.incoming && before == null) CallActivity.show(context)
