@@ -21,7 +21,7 @@ import androidx.core.content.ContextCompat
 import com.fewpercents.clinicmate.MainActivity
 import com.fewpercents.clinicmate.R
 
-/** Keeps the app alive while someone is online, and shows the calls as notifications. */
+/** Keeps the app alive while a call rings or goes on, and shows it as a notification. */
 class CallService : Service() {
   private var unwatch: (() -> Unit)? = null
   private var talking = false
@@ -32,8 +32,8 @@ class CallService : Service() {
     super.onCreate()
     val manager = getSystemService(NotificationManager::class.java)
     manager.createNotificationChannel(
-        NotificationChannel(ONLINE, "Online", NotificationManager.IMPORTANCE_LOW).apply {
-          description = "Shown while you take calls on this phone"
+        NotificationChannel(ONLINE, "Current call", NotificationManager.IMPORTANCE_LOW).apply {
+          description = "Shown while a call rings or goes on"
           setShowBadge(false)
         }
     )
@@ -52,10 +52,6 @@ class CallService : Service() {
       DECLINE -> callId?.let(CallCenter::decline)
       TRANSFER -> callId?.let(CallCenter::transfer)
       HANG_UP -> CallCenter.hangup()
-      GO_OFFLINE -> {
-        CallCenter.goOffline()
-        return START_NOT_STICKY
-      }
       TALK -> talking = true
       REFRESH -> talking = CallCenter.state.call != null
     }
@@ -63,10 +59,16 @@ class CallService : Service() {
       stopSelf()
       return START_NOT_STICKY
     }
+    up = true
+    // Android ended the app in the middle of a call, and starts it again
+    if (intent == null) CallCenter.wake()
+    if (!CallCenter.busy) {
+      up = false
+      stopSelf()
+      return START_NOT_STICKY
+    }
     if (unwatch == null) unwatch = CallCenter.watch(::show)
-    // Android ended the app for lack of memory, and starts it again
-    if (intent == null) CallCenter.restore()
-    return START_STICKY
+    return if (CallCenter.state.call != null) START_STICKY else START_NOT_STICKY
   }
 
   private fun enterForeground(): Boolean {
@@ -95,7 +97,11 @@ class CallService : Service() {
   override fun onDestroy() {
     unwatch?.invoke()
     unwatch = null
-    getSystemService(NotificationManager::class.java).cancel(RING_ID)
+    up = false
+    getSystemService(NotificationManager::class.java).run {
+      cancel(RING_ID)
+      cancel(MAIN_ID)
+    }
     super.onDestroy()
   }
 
@@ -119,10 +125,8 @@ class CallService : Service() {
             .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
     if (call == null) {
       return builder
-          .setContentTitle(if (state.status == Status.ONLINE) "Online" else "Connecting…")
-          .setContentText("Calls ring on this phone")
+          .setContentTitle(if (state.rings.isEmpty()) "Checking for a call…" else "Incoming call")
           .setContentIntent(activity(MainActivity::class.java, null, null))
-          .addAction(0, "Go offline", service(GO_OFFLINE, null))
           .build()
     }
     if (call.connected) {
@@ -191,24 +195,31 @@ class CallService : Service() {
     private const val DECLINE = "decline"
     private const val TRANSFER = "transfer"
     private const val HANG_UP = "hangup"
-    private const val GO_OFFLINE = "offline"
     private const val REFRESH = "refresh"
     private const val TALK = "talk"
     private const val FLAGS = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
 
-    fun start(context: Context): Boolean =
-        runCatching { ContextCompat.startForegroundService(context, Intent(context, CallService::class.java).setAction(REFRESH)) }
-            .onFailure { Log.w(TAG, "Not started", it) }
-            .isSuccess
+    /** In the foreground, as Android demands before the service may be stopped. */
+    private var up = false
+
+    /** Android allows it while the app is on screen, and for a moment after a push message. */
+    fun start(context: Context, action: String = REFRESH) {
+      if (up) return
+      runCatching { ContextCompat.startForegroundService(context, Intent(context, CallService::class.java).setAction(action)) }
+          .onFailure { Log.w(TAG, "Not started", it) }
+    }
 
     /** Before a talk, the service also asks for the microphone; afterwards it gives it back. */
     fun refresh(context: Context, accepting: Boolean = false) {
-      runCatching {
-        context.startService(Intent(context, CallService::class.java).setAction(if (accepting) TALK else REFRESH))
-      }
+      val action = if (accepting) TALK else REFRESH
+      if (!up) return start(context, action)
+      runCatching { context.startService(Intent(context, CallService::class.java).setAction(action)) }
     }
 
+    /** One that is just starting ends itself. */
     fun stop(context: Context) {
+      if (!up) return
+      up = false
       context.stopService(Intent(context, CallService::class.java))
     }
   }

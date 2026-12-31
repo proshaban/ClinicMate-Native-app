@@ -41,7 +41,7 @@ class ClinicModule(private val context: ReactApplicationContext) : NativeClinicS
   override fun getToken(): String? = CallCenter.session.token
 
   override fun setToken(token: String?) {
-    if (token == null) main.post { CallCenter.signOut() } else CallCenter.session.token = token
+    if (token == null) main.post { CallCenter.signOut() } else main.post { CallCenter.signedIn(token) }
   }
 
   // ── Calls ─────────────────────────────────────────────────────────────

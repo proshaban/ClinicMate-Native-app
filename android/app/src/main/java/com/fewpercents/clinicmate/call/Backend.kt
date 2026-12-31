@@ -27,12 +27,30 @@ object Backend {
           .build()
 
   /** Asks for the one-time token of the call connection. Answers on a background thread. */
-  fun ticket(login: String, done: (ticket: String?, status: Int, error: String?) -> Unit) {
+  fun ticket(login: String, done: (ticket: String?, status: Int, error: String?) -> Unit) =
+      ask("POST", "/api/calls/agent-ticket", login, JSONObject()) { body, status, error ->
+        done(body?.optJSONObject("data")?.text("token"), status, error)
+      }
+
+  /** `works` is null when it failed, and false when the server can't send push messages. */
+  fun register(login: String, push: String, done: (works: Boolean?, status: Int) -> Unit) =
+      ask("PUT", "/api/calls/device", login, JSONObject().put("pushToken", push)) { body, status, _ ->
+        done(if (status in 200..299) body?.optJSONObject("data")?.optBoolean("push") else null, status)
+      }
+
+  fun unregister(login: String, push: String, done: (Boolean) -> Unit) =
+      ask("DELETE", "/api/calls/device", login, JSONObject().put("pushToken", push)) { _, status, _ -> done(status in 200..299) }
+
+  /** A login with new 90 days, or null when this one can't have them. */
+  fun renew(login: String, done: (String?) -> Unit) =
+      ask("POST", "/api/auth/renew", login, JSONObject()) { body, _, _ -> done(body?.optJSONObject("data")?.text("token")) }
+
+  private fun ask(method: String, path: String, login: String, json: JSONObject, done: (JSONObject?, status: Int, error: String?) -> Unit) {
     val request =
         Request.Builder()
-            .url("$url/api/calls/agent-ticket")
+            .url(url + path)
             .header("Authorization", "Bearer $login")
-            .post("{}".toRequestBody("application/json".toMediaType()))
+            .method(method, json.toString().toRequestBody("application/json".toMediaType()))
             .build()
     http.newCall(request).enqueue(
         object : Callback {
@@ -41,8 +59,7 @@ object Backend {
           override fun onResponse(call: Call, response: Response) {
             response.use {
               val body = runCatching { JSONObject(it.body?.string().orEmpty()) }.getOrNull()
-              val ticket = body?.optJSONObject("data")?.text("token")
-              done(ticket, it.code, body?.text("error"))
+              done(body, it.code, body?.text("error"))
             }
           }
         }

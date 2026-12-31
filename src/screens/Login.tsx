@@ -13,7 +13,7 @@ export default function LoginPage() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const login = useMutation({
-    mutationFn: () => api<{ token: string }>('POST', '/api/auth/login', { email: email.trim(), password }),
+    mutationFn: () => api<{ token: string }>('POST', '/api/auth/login', { email: email.trim(), password, device: 'phone' }),
     onSuccess: session => setToken(session.token),
   });
   const go = () => {

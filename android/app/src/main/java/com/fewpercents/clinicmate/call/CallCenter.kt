@@ -9,6 +9,8 @@ import android.os.Looper
 import android.os.PowerManager
 import android.os.SystemClock
 import android.widget.Toast
+import com.fewpercents.clinicmate.MainActivity
+import com.google.firebase.messaging.FirebaseMessaging
 import okhttp3.Response
 import okhttp3.WebSocket
 import okhttp3.WebSocketListener
@@ -47,8 +49,10 @@ data class State(
 fun showPhone(phone: String) = if (phone.length == 10) "${phone.take(5)} ${phone.drop(5)}" else phone
 
 /**
- * This phone's side of the team's calls. It lives in the app's process, next to
- * CallService that keeps the process alive, and does not need React Native.
+ * This phone's side of the team's calls. It does not need React Native.
+ *
+ * Online means that the backend knows this phone. It is connected only while the
+ * app is on screen, or while there is a call; otherwise a push message wakes it.
  * The protocol is described in Backend-CM/src/lib/memberCalls.ts.
  *
  * Everything here runs on the main thread.
@@ -56,8 +60,18 @@ fun showPhone(phone: String) = if (phone.length == 10) "${phone.take(5)} ${phone
 @SuppressLint("StaticFieldLeak") // only the application context
 object CallCenter {
   private const val RETRY_MAX_MS = 15_000L
+  private const val MAX_AWAKE_MS = 3 * 3600_000L
   /** The backend keeps a call this long for a lost connection. */
   private const val LOST_MS = 15_000L
+  /** After a push message: as long as connecting may take, and then until the call is announced. */
+  private const val WAKE_MS = 20_000L
+  private const val ANNOUNCE_MS = 7_000L
+  /** Connected, but nothing heard: the connection may be dead without knowing it. */
+  private const val DOUBT_MS = 2_500L
+  /** Going from one screen to another is not leaving the app. */
+  private const val LEAVE_MS = 5_000L
+  private const val REGISTER_AGAIN_MS = 12 * 3600_000L
+  private const val RENEW_AGAIN_MS = 24 * 3600_000L
 
   private lateinit var context: Context
   lateinit var session: Session
@@ -69,11 +83,34 @@ object CallCenter {
   private val main = Handler(Looper.getMainLooper())
   private val watchers = LinkedHashSet<(State) -> Unit>()
 
-  private var wanted = false
+  /** Woken by a push message, and still waiting to hear of the call. */
+  private var waking = false
+  private val sleep = Runnable {
+    waking = false
+    settle()
+  }
+  private val doubt = Runnable { if (waking && ws != null) reconnect() }
+  private val settling = Runnable { settle() }
+
+  /** Something that has to go on when the app is not on screen. */
+  val busy: Boolean
+    get() = waking || accepting != null || state.call != null || state.rings.isNotEmpty()
+
+  private val wanted: Boolean
+    get() = session.wantsOnline && (busy || MainActivity.visible)
+
+  /** The login and the push address that the backend has, and since when. */
+  private var registered: Pair<String, String>? = null
+  private var registeredAt = 0L
+
   private var ws: WebSocket? = null
   private var connecting = false
   private var tries = 0
-  private val retry = Runnable { connect() }
+  private var waiting = false
+  private val retry = Runnable {
+    waiting = false
+    connect()
+  }
   private val lost = Runnable { callOver("The connection was lost, so the call ended") }
   /** Accepted here, and not yet confirmed by the backend. */
   private var accepting: String? = null
@@ -121,6 +158,24 @@ object CallCenter {
     if (next.rings.isNotEmpty() && next.call == null && accepting == null) ringer.start() else ringer.stop()
     follow()
     watchers.toList().forEach { it(next) }
+    settle()
+  }
+
+  /** Connects, and keeps the app alive, exactly while that is needed. */
+  private fun settle() {
+    if (busy && session.wantsOnline) {
+      if (!awake.isHeld) awake.acquire(MAX_AWAKE_MS)
+      CallService.start(context)
+    } else {
+      if (awake.isHeld) awake.release()
+      CallService.stop(context)
+    }
+    if (wanted) {
+      if (ws == null && !connecting && !waiting) connectSoon(0)
+    } else if (ws != null || waiting) {
+      disconnect()
+      if (session.wantsOnline) set(state.copy(status = Status.CONNECTING))
+    }
   }
 
   fun notice(text: String) {
@@ -129,40 +184,143 @@ object CallCenter {
 
   // ── Online and offline ────────────────────────────────────────────────
 
-  /** Call it while the app is on screen: Android allows the service only then. */
   fun goOnline() {
     if (session.token == null) return
     session.wantsOnline = true
-    if (wanted) return
-    if (!CallService.start(context)) return notice("Android did not allow calls in the background. Open the app and try again.")
-    wanted = true
-    @SuppressLint("WakelockTimeout") // a sleeping phone would not hear of a call
-    if (!awake.isHeld) awake.acquire()
-    set(state.copy(status = Status.CONNECTING))
-    connectSoon(0)
+    register()
+    if (state.status == Status.OFFLINE) set(state.copy(status = Status.CONNECTING))
+    settle()
+    if (ws == null && !connecting) connectSoon(0) // don't wait for the next try
   }
 
-  /** When the app opens, or Android starts the service again. */
+  /** When the app opens or comes back to the screen. */
   fun restore() {
+    main.removeCallbacks(settling)
+    renew()
     if (session.wantsOnline && session.token != null) goOnline()
   }
 
+  /** The app left the screen. */
+  fun hidden() {
+    main.removeCallbacks(settling)
+    main.postDelayed(settling, LEAVE_MS)
+  }
+
+  /** A push message: a call is ringing for this phone. */
+  fun wake() {
+    if (!session.wantsOnline || session.token == null) return
+    if (busy && !waking) return // already hears of everything
+    stayAwake()
+    main.removeCallbacks(doubt)
+    if (ws != null && state.status == Status.ONLINE) main.postDelayed(doubt, DOUBT_MS)
+    if (state.status == Status.OFFLINE) set(state.copy(status = Status.CONNECTING))
+    settle()
+    if (ws == null && !connecting) connectSoon(0)
+  }
+
+  /** Connected for a while also without a call and off the screen. */
+  private fun stayAwake() {
+    waking = true
+    main.removeCallbacks(sleep)
+    main.postDelayed(sleep, WAKE_MS)
+  }
+
+  private fun awoken() {
+    waking = false
+    main.removeCallbacks(sleep)
+    main.removeCallbacks(doubt)
+  }
+
+  /** Tells the backend how to wake this phone. */
+  fun register() {
+    val login = session.token ?: return
+    if (!session.wantsOnline) return
+    pushToken { push ->
+      if (push == null) return@pushToken notice("Calls ring only while ClinicMate is open: Google Play services did not answer.")
+      val now = login to push
+      if (registered == now && SystemClock.elapsedRealtime() - registeredAt < REGISTER_AGAIN_MS) return@pushToken
+      if (!session.wantsOnline || session.token != login) return@pushToken
+      Backend.register(login, push) { works, status ->
+        main.post {
+          if (!session.wantsOnline || session.token != login) return@post
+          if (works == true) {
+            registered = now
+            registeredAt = SystemClock.elapsedRealtime()
+          } else if (works == false) {
+            notice("Calls ring only while ClinicMate is open: push messages are not set up on the server.")
+          } else if (status != 401) {
+            notice("Calls may not ring while ClinicMate is closed. Open it again with a good connection.")
+          }
+        }
+      }
+    }
+  }
+
+  private fun unregister() {
+    registered = null
+    val login = session.token
+    pushToken { push ->
+      if (push == null) return@pushToken
+      // When the backend can't be told, the address itself is given up
+      val giveUp = { runCatching { FirebaseMessaging.getInstance().deleteToken() } }
+      if (login == null) giveUp() else Backend.unregister(login, push) { done -> if (!done) giveUp() }
+    }
+  }
+
+  private fun pushToken(done: (String?) -> Unit) {
+    runCatching {
+          FirebaseMessaging.getInstance().token.addOnCompleteListener { done(if (it.isSuccessful) it.result else null) }
+        }
+        .onFailure { done(null) }
+  }
+
+  /** A login lasts 90 days from here on. */
+  private fun renew() {
+    val login = session.token ?: return
+    if (System.currentTimeMillis() - session.renewedAt < RENEW_AGAIN_MS) return
+    Backend.renew(login) { fresh ->
+      main.post {
+        if (fresh == null || session.token != login) return@post
+        session.token = fresh
+        session.renewedAt = System.currentTimeMillis()
+        if (registered?.first == login) registered = registered?.copy(first = fresh)
+      }
+    }
+  }
+
+  /** The pages logged in, or changed the password. */
+  fun signedIn(token: String) {
+    session.token = token
+    session.renewedAt = System.currentTimeMillis()
+    restore()
+  }
+
   fun goOffline() {
-    session.wantsOnline = false
+    if (session.wantsOnline) unregister()
     if (state.call != null) hangup()
-    wanted = false
-    main.removeCallbacks(retry)
+    session.wantsOnline = false
     main.removeCallbacks(lost)
+    awoken()
+    accepting = null
+    disconnect()
+    closeLine()
+    set(State())
+    settle()
+  }
+
+  private fun disconnect() {
+    main.removeCallbacks(retry)
+    waiting = false
+    connecting = false
+    tries = 0
     val open = ws
     ws = null
     open?.close(1000, null)
-    connecting = false
-    tries = 0
-    accepting = null
-    closeLine()
-    set(State())
-    if (awake.isHeld) awake.release()
-    CallService.stop(context)
+  }
+
+  private fun reconnect() {
+    disconnect()
+    connectSoon(0)
   }
 
   fun signOut() {
@@ -172,6 +330,7 @@ object CallCenter {
 
   private fun connectSoon(delay: Long) {
     main.removeCallbacks(retry)
+    waiting = true
     main.postDelayed(retry, delay)
   }
 
@@ -181,9 +340,10 @@ object CallCenter {
     connecting = true
     Backend.ticket(login) { ticket, status, error ->
       main.post {
-        if (!wanted || !connecting) return@post
-        if (ticket != null) return@post open(ticket)
+        if (!connecting || ws != null) return@post
+        if (ticket != null && wanted) return@post open(ticket)
         connecting = false
+        if (!wanted) return@post
         if (status == 401 || status == 403) {
           goOffline()
           notice(error ?: "Log in again to take calls")
@@ -231,9 +391,11 @@ object CallCenter {
       main.removeCallbacks(lost)
       main.postDelayed(lost, LOST_MS)
     }
+    // A ring is announced again after connecting
+    if (state.rings.isNotEmpty()) stayAwake()
     accepting = null
-    set(state.copy(status = Status.RECONNECTING, rings = emptyList()))
     connectSoon(minOf(500L shl minOf(tries++, 10), RETRY_MAX_MS))
+    set(state.copy(status = Status.RECONNECTING, rings = emptyList()))
   }
 
   private fun send(type: String, callId: String? = null, patientId: String? = null): Boolean {
@@ -267,9 +429,15 @@ object CallCenter {
         set(state.copy(status = Status.ONLINE, rings = emptyList()))
         // A call that goes on is named straight after "ready"
         if (state.call != null) main.postDelayed(lost, 1500)
+        main.removeCallbacks(doubt)
+        if (waking) {
+          main.removeCallbacks(sleep)
+          main.postDelayed(sleep, ANNOUNCE_MS)
+        }
       }
       "ringing" -> {
         val ring = other(m)
+        awoken()
         set(state.copy(rings = without + ring))
         if (state.call == null) CallActivity.showIfAppIsOpen(context)
       }
@@ -302,6 +470,7 @@ object CallCenter {
       return
     }
     accepting = null
+    awoken()
     val connected = m.optString("type") == "connected"
     val before = state.call?.takeIf { it.other.callId == m.optString("callId") }
     val call =
@@ -363,7 +532,7 @@ object CallCenter {
     if (state.call == null) return
     closeLine()
     set(state.copy(call = null, muted = false, held = false, route = Route.EARPIECE))
-    CallService.refresh(context)
+    if (busy) CallService.refresh(context)
     notice(text)
   }
 
@@ -396,6 +565,7 @@ object CallCenter {
     ringer.stop()
     CallService.refresh(context, accepting = true)
     if (!send("accept", callId)) accepting = null
+    settle()
   }
 
   fun decline(callId: String) {
@@ -413,6 +583,7 @@ object CallCenter {
     // Without a connection the backend ends it by itself after a while
     if (!send("hangup", call.other.callId)) {
       hungUp = call.other.callId
+      stayAwake() // the backend still has to hear of it
       callOver("Call ended")
     }
   }

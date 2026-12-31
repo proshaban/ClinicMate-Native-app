@@ -36,6 +36,11 @@ class Session(context: Context) {
       prefs.edit().apply { if (value == null) remove("token") else putString("token", encrypt(value)) }.apply()
     }
 
+  /** When the login's 90 days last began, by the phone's clock. */
+  var renewedAt: Long
+    get() = prefs.getLong("renewed", 0)
+    set(value) = prefs.edit().putLong("renewed", value).apply()
+
   var wantsOnline: Boolean
     get() = prefs.getBoolean("online", false)
     set(value) = prefs.edit().putBoolean("online", value).apply()

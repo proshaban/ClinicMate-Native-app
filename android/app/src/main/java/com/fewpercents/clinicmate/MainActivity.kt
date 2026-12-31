@@ -28,6 +28,7 @@ class MainActivity : ReactActivity() {
 
   override fun onStop() {
     visible = false
+    CallCenter.hidden()
     super.onStop()
   }
 
