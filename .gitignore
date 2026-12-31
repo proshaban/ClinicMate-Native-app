@@ -82,3 +82,6 @@ android/signing.properties
 /release/
 .env*
 *.log
+
+# Firebase, from its console
+google-services.json
