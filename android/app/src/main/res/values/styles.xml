@@ -1,0 +1,16 @@
+<resources>
+
+    <!-- Base application theme. -->
+    <style name="AppTheme" parent="Theme.AppCompat.DayNight.NoActionBar">
+        <!-- Customize your theme here. -->
+        <item name="android:editTextBackground">@drawable/rn_edit_text_material</item>
+    </style>
+
+    <!-- The call screen draws everything itself, in dark green in both themes. -->
+    <style name="CallTheme" parent="Theme.AppCompat.NoActionBar">
+        <item name="android:statusBarColor">#0B2B2A</item>
+        <item name="android:navigationBarColor">#0B2B2A</item>
+        <item name="android:windowBackground">@color/call</item>
+    </style>
+
+</resources>

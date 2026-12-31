@@ -1,0 +1,53 @@
+package com.fewpercents.clinicmate.call
+
+import android.content.Context
+import android.media.AudioAttributes
+import android.media.AudioManager
+import android.media.MediaPlayer
+import android.media.RingtoneManager
+import android.os.VibrationEffect
+import android.os.Vibrator
+
+/** The phone's own ringtone and vibration, as its sound settings allow. */
+class Ringer(private val context: Context) {
+  private var player: MediaPlayer? = null
+  private val vibrator = context.getSystemService(Vibrator::class.java)
+  private var on = false
+
+  fun start() {
+    if (on) return
+    on = true
+    val sound = context.getSystemService(AudioManager::class.java)
+    // In the middle of a SIM call the notification alone has to do
+    if (sound.mode == AudioManager.MODE_IN_CALL) return
+    val attributes =
+        AudioAttributes.Builder()
+            .setUsage(AudioAttributes.USAGE_NOTIFICATION_RINGTONE)
+            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+            .build()
+    if (sound.ringerMode == AudioManager.RINGER_MODE_NORMAL) {
+      player =
+          runCatching {
+                MediaPlayer().apply {
+                  setAudioAttributes(attributes)
+                  setDataSource(context, RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE))
+                  isLooping = true
+                  prepare()
+                  start()
+                }
+              }
+              .getOrNull()
+    }
+    if (sound.ringerMode != AudioManager.RINGER_MODE_SILENT) {
+      runCatching { vibrator.vibrate(VibrationEffect.createWaveform(longArrayOf(0, 900, 1100), 0), attributes) }
+    }
+  }
+
+  fun stop() {
+    if (!on) return
+    on = false
+    player?.release()
+    player = null
+    vibrator.cancel()
+  }
+}
