@@ -190,8 +190,11 @@ object CallCenter {
 
   private fun set(next: State) {
     if (next == state) return
+    val before = state.call
     state = next
     if (next.rings.isNotEmpty() && next.call == null && accepting == null) ringer.start() else ringer.stop()
+    if (next.call == null && before != null) ringer.buzz(over = true)
+    if (next.call?.connected == true && before?.connected != true) ringer.buzz(over = false)
     if (next.call?.ringing == true && !next.held) ringback.start() else ringback.stop()
     follow()
     watchers.toList().forEach { it(next) }

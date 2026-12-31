@@ -44,6 +44,14 @@ class Ringer(private val context: Context) {
     }
   }
 
+  /** Felt at the ear: once when a call is picked up, twice when it is over. */
+  fun buzz(over: Boolean) {
+    if (on) return // the next call rings already
+    val attributes = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_VOICE_COMMUNICATION).build()
+    val pulses = if (over) longArrayOf(0, 90, 110, 90) else longArrayOf(0, 130)
+    runCatching { vibrator.vibrate(VibrationEffect.createWaveform(pulses, -1), attributes) }
+  }
+
   fun stop() {
     if (!on) return
     on = false
