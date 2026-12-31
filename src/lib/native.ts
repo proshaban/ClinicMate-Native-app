@@ -7,7 +7,7 @@ export type Calls = {
   status: 'offline' | 'connecting' | 'online' | 'reconnecting';
   /** Who is calling right now */
   rings: string[];
-  call: { title: string; connected: boolean; seconds: number } | null;
+  call: { title: string; connected: boolean; ringing: boolean; seconds: number } | null;
 };
 
 let calls: Calls = JSON.parse(Native.getCalls());

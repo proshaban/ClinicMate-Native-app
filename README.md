@@ -55,7 +55,7 @@ The backend's address is `API_URL` in `android/app/build.gradle`. For a single b
 
 Switch to **Online** at the top. From then on calls ring on the phone at any hour, also when the app is closed or the phone is locked. It stays that way until you switch it off or log out.
 
-**Call back**, next to every call in the history, rings the caller from the clinic's number. The caller need not be a patient yet. The **Dialer** tab beside the history calls any number the same way, and finds people by name (742 for Shaban) or number, among the clients and the phone's own contacts. The contacts never leave the phone. Numbers of other countries start with `+`; whether they can be called depends on the clinic's Plivo account. Emergency and short numbers do not work.
+**Call back**, next to every call in the history, rings the caller from the clinic's number. The caller need not be a patient yet. The **Dialer** tab beside the history calls any number the same way, and finds people by name (742 for Shaban) or number, among the clients and the phone's own contacts. The contacts never leave the phone; the call history shows a saved name instead of the clinic's. While a call is being set up the screen says **Calling**, and **Ringing** once the network reports that the other phone rings. Numbers of other countries start with `+`; whether they can be called depends on the clinic's Plivo account. Emergency and short numbers do not work.
 
 | Button | What it does |
 |---|---|

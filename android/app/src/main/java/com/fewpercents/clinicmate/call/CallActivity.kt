@@ -162,7 +162,7 @@ class CallActivity : Activity() {
         when {
           state.status != Status.ONLINE -> "Connection lost, trying again…"
           state.held -> "On hold"
-          !call.connected -> "Calling…"
+          !call.connected -> call.waitingText()
           else -> {
             val seconds = (SystemClock.elapsedRealtime() - call.since) / 1000
             "%d:%02d".format(seconds / 60, seconds % 60)

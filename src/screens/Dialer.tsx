@@ -3,7 +3,7 @@ import { Delete, Phone } from 'lucide-react-native';
 import { useEffect, useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, TextInput, useWindowDimensions, Vibration, View } from 'react-native';
 import { DIALLED } from '../lib/cache';
-import { type Contact, findContacts, useContacts } from '../lib/contacts';
+import { askForContacts, type Contact, findContacts, readContacts, useContacts } from '../lib/contacts';
 import { useApi, useMe } from '../lib/hooks';
 import { dialable, showPhone } from '../lib/labels';
 import { dialNumber, goOnline, toast, useCalls } from '../lib/native';
@@ -34,7 +34,10 @@ export function Dialer({ shown }: { shown: boolean }) {
   const { status, call } = useCalls();
   const [number, setNumber] = useState('');
   const { data: last } = useQuery<string>({ queryKey: [DIALLED], queryFn: skipToken, gcTime: Infinity });
-  const { contacts, allowed, allow } = useContacts(shown);
+  const { contacts, allowed } = useContacts();
+  useEffect(() => {
+    if (shown) readContacts();
+  }, [shown]);
   const matches = useMatches(number, contacts);
   // Too low for the list and the keys together: everything scrolls
   const low = useWindowDimensions().height < 560;
@@ -77,7 +80,7 @@ export function Dialer({ shown }: { shown: boolean }) {
             ))}
           </Rows>
         )}
-        {!allowed && matches.length === 0 && <Btn small kind="ghost" title="Allow contacts, to find people by name" onPress={allow} />}
+        {!allowed && matches.length === 0 && <Btn small kind="ghost" title="Allow contacts, to find people by name" onPress={() => void askForContacts(true).catch(() => {})} />}
       </ScrollView>
       <View style={[layout.row, styles.entry]}>
         <View style={styles.side} />

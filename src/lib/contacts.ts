@@ -1,9 +1,9 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useSyncExternalStore } from 'react';
 import { AppState, PermissionsAndroid } from 'react-native';
 import Native from '../native/NativeClinic';
 import { dialable } from './labels';
 
-/** The phone's own contacts, for the dialer. They stay on the phone: nothing here is sent or saved. */
+/** The phone's own contacts, for the dialer and the names in the call history. They stay on the phone: nothing here is sent or saved. */
 export type Contact = { id: string; name: string; phone: string };
 /** `keys`: the name as typed on a keypad, from each of its words on. */
 type Known = Contact & { digits: string; keys: string[] };
@@ -33,44 +33,74 @@ export function findContacts(all: Known[], typed: string): Contact[] {
   return [...new Set([...byName, ...starts, ...has])];
 }
 
+// ── One copy for all pages ────────────────────────────────────────────────
+
 const { READ_CONTACTS } = PermissionsAndroid.PERMISSIONS;
+const FRESH_MS = 60_000;
+
+type State = { contacts: Known[]; names: Map<string, string>; allowed: boolean };
+let state: State = { contacts: [], names: new Map(), allowed: true };
+let last = '';
+let readAt = 0;
 let asked = false;
+const listeners = new Set<() => void>();
+const set = (next: State) => {
+  state = next;
+  listeners.forEach(l => l());
+};
 
-/** Asks once while the app runs, when the dialer is first opened. */
-export function useContacts(shown: boolean) {
-  const [contacts, setContacts] = useState<Known[]>([]);
-  const [allowed, setAllowed] = useState(true);
-
-  const load = useCallback(async (ask: boolean) => {
-    let may = await PermissionsAndroid.check(READ_CONTACTS);
-    if (!may && ask) {
-      const answer = await PermissionsAndroid.request(READ_CONTACTS);
-      may = answer === 'granted';
-      // Android no longer asks: only its settings are left
-      if (answer === 'never_ask_again' && asked) Native.openSetting('app');
-      asked = true;
-    }
-    setAllowed(may);
-    if (!may) return setContacts([]);
-    const rows: { name: string; phone: string }[] = JSON.parse(await Native.getContacts());
-    const known = new Map<string, Known>();
-    for (const { name, phone: raw } of rows) {
-      const phone = dialable(raw) ?? raw.replace(/[^\d+*#]/g, '');
-      const id = `${name} ${phone}`;
-      if (phone) known.set(id, { id, name, phone, digits: phone.replace(/\D/g, ''), keys: keysOf(name) });
-    }
-    setContacts([...known.values()]);
-  }, []);
-
-  useEffect(() => {
-    if (!shown) return;
-    load(!asked).catch(() => {});
-    // Changed meanwhile in the contacts app or the settings
-    const watch = AppState.addEventListener('change', state => {
-      if (state === 'active') load(false).catch(() => {});
-    });
-    return () => watch.remove();
-  }, [shown, load]);
-
-  return { contacts, allowed, allow: () => void load(true).catch(() => {}) };
+function understand(json: string): State {
+  const known = new Map<string, Known>();
+  const names = new Map<string, string>();
+  for (const { name, phone: raw } of JSON.parse(json) as { name: string; phone: string }[]) {
+    const phone = dialable(raw) ?? raw.replace(/[^\d+*#]/g, '');
+    if (!phone) continue;
+    const id = `${name} ${phone}`;
+    known.set(id, { id, name, phone, digits: phone.replace(/\D/g, ''), keys: keysOf(name) });
+    // A contact without a name has its number there
+    if (/\p{L}/u.test(name) && !names.has(phone)) names.set(phone, name);
+  }
+  return { contacts: [...known.values()], names, allowed: true };
 }
+
+async function read(): Promise<void> {
+  if (!(await PermissionsAndroid.check(READ_CONTACTS))) {
+    last = '';
+    readAt = 0;
+    if (state.allowed || state.contacts.length) set({ contacts: [], names: new Map(), allowed: false });
+    return;
+  }
+  if (Date.now() - readAt < FRESH_MS) return;
+  readAt = Date.now();
+  const json = await Native.getContacts();
+  if (json === last && state.allowed) return;
+  last = json;
+  set(understand(json));
+}
+export const readContacts = () => void read().catch(() => {});
+
+/** Asks for the permission if need be. `again`: the person pressed the button for it. */
+export async function askForContacts(again = false): Promise<void> {
+  if (!asked || again) {
+    const answer = await PermissionsAndroid.request(READ_CONTACTS);
+    // Android no longer asks: only its settings are left
+    if (again && answer === 'never_ask_again') Native.openSetting('app');
+    asked = true;
+  }
+  readContacts();
+}
+
+// Changed meanwhile in the contacts app or the settings
+AppState.addEventListener('change', now => {
+  if (now === 'active' && listeners.size) readContacts();
+});
+
+function subscribe(listener: () => void) {
+  if (!listeners.size) readContacts();
+  listeners.add(listener);
+  return () => void listeners.delete(listener);
+}
+export const useContacts = () => useSyncExternalStore(subscribe, () => state);
+
+/** The name this phone's contacts have for a number, as the backend keeps it. */
+export const useContactName = (phone: string | null | undefined) => useSyncExternalStore(subscribe, () => (phone ? state.names.get(phone) : undefined));

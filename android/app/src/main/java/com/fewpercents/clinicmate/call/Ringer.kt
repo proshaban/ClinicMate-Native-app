@@ -5,6 +5,7 @@ import android.media.AudioAttributes
 import android.media.AudioManager
 import android.media.MediaPlayer
 import android.media.RingtoneManager
+import android.media.ToneGenerator
 import android.os.VibrationEffect
 import android.os.Vibrator
 
@@ -49,5 +50,22 @@ class Ringer(private val context: Context) {
     player?.release()
     player = null
     vibrator.cancel()
+  }
+}
+
+/** What the caller hears while the other phone rings, on whatever the call's sound goes to. */
+class RingbackTone {
+  private var tone: ToneGenerator? = null
+
+  fun start() {
+    if (tone != null) return
+    // Some phones have no tone to spare; the screen says it too
+    tone = runCatching { ToneGenerator(AudioManager.STREAM_VOICE_CALL, 70) }.getOrNull()
+    tone?.startTone(ToneGenerator.TONE_SUP_RINGTONE)
+  }
+
+  fun stop() {
+    tone?.release()
+    tone = null
   }
 }

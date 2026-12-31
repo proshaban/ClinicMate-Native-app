@@ -84,8 +84,8 @@ android {
         applicationId "com.fewpercents.clinicmate"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 5
-        versionName "1.4.0"
+        versionCode 6
+        versionName "1.5.0"
         // Another backend: ./gradlew ... -PapiUrl=https://…
         buildConfigField "String", "API_URL", "\"${findProperty("apiUrl") ?: "https://clinicmate-backend-production.up.railway.app"}\""
     }

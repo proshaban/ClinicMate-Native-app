@@ -3,6 +3,7 @@ import type { UseInfiniteQueryResult, InfiniteData } from '@tanstack/react-query
 import type { ReactElement, ReactNode } from 'react';
 import { ActivityIndicator, FlatList, RefreshControl, StyleSheet, View } from 'react-native';
 import type { Paged } from '../lib/api';
+import { useContactName } from '../lib/contacts';
 import { CALL_STATUS, clientName, PATIENT_STATUS, QUALITY, showPhone } from '../lib/labels';
 import { showDateTime, showDuration } from '../lib/time';
 import type { Call, Patient } from '../lib/types';
@@ -14,6 +15,14 @@ import { CallBack } from './call-back';
 /** The other person's name, or number, or what is known of a hidden one. */
 export const callerOf = (c: Call) => (c.client ? clientName(c.client) : c.callerName ?? showPhone(c.type.startsWith('inbound') ? c.from : c.to));
 
+/** The name saved on this phone goes before the clinic's. */
+export function useCallerName(c: Call): { name: string; saved: boolean } {
+  // Without a client the number is hidden or foreign, and comes without the +
+  const other = c.type.startsWith('inbound') ? c.from : c.to;
+  const saved = useContactName(c.client ? c.client.phone : `+${other.replace(/\D/g, '')}`);
+  return { name: saved ?? callerOf(c), saved: saved !== undefined };
+}
+
 export const talkedWith = (c: Call) =>
   c.status === 'missed' || c.status === 'no_answer' ? 'Nobody' : c.handledBy === 'ai' ? 'AI' : c.user?.name ?? 'Former member';
 
@@ -21,10 +30,11 @@ export function CallRow({ call: c }: { call: Call }) {
   const nav = useNav();
   const colors = useColors();
   const Icon = c.type.startsWith('inbound') ? PhoneIncoming : PhoneOutgoing;
-  const details = [c.patient?.name, talkedWith(c), c.durationSeconds ? showDuration(c.durationSeconds) : null].filter(Boolean).join(' · ');
+  const { name, saved } = useCallerName(c);
+  const details = [saved && c.client?.name !== name && c.client?.name, c.patient?.name, talkedWith(c), c.durationSeconds ? showDuration(c.durationSeconds) : null].filter(Boolean).join(' · ');
   return (
     <Row
-      title={callerOf(c)}
+      title={name}
       note={showDateTime(c.startedAt)}
       lead={<Icon size={18} color={c.status === 'missed' ? colors.bad : colors.soft} />}
       below={

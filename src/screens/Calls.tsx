@@ -1,6 +1,7 @@
 import { type RouteProp, useRoute } from '@react-navigation/native';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { askForContacts } from '../lib/contacts';
 import { REFRESH_MS, useApiList, useMe } from '../lib/hooks';
 import { CALL_STATUS, CALL_TYPE, options } from '../lib/labels';
 import { dayAfter, istIso } from '../lib/time';
@@ -25,6 +26,8 @@ export default function CallsPage() {
   const { can } = useMe();
   const { params } = useRoute<RouteProp<Tabs, 'Calls'>>();
   const [tab, setTab] = useState<TabName>('history');
+  // For the names in the history and in the dialer
+  useEffect(() => void askForContacts().catch(() => {}), []);
   // Coming from a figure on the dashboard
   const [seen, setSeen] = useState<typeof params>();
   if (params !== seen) {

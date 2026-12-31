@@ -54,7 +54,7 @@ export function CallBar() {
       <Txt bold color={c.onAccent} numberOfLines={1} style={styles.barText}>
         {call ? call.title : `${rings[0]} is calling`}
       </Txt>
-      <Txt color={c.onAccent}>{call?.connected ? <Timer key={call.title} from={call.seconds} /> : 'Open'}</Txt>
+      <Txt color={c.onAccent}>{call?.connected ? <Timer key={call.title} from={call.seconds} /> : call ? (call.ringing ? 'Ringing…' : 'Calling…') : 'Open'}</Txt>
     </Pressable>
   );
 }

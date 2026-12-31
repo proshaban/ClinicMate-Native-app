@@ -9,7 +9,7 @@ import type { CallDetail } from '../lib/types';
 import { useNav, useParams } from '../nav';
 import Native from '../native/NativeClinic';
 import { CallBack } from '../parts/call-back';
-import { callerOf, talkedWith } from '../parts/rows';
+import { talkedWith, useCallerName } from '../parts/rows';
 import { SummaryCard } from '../parts/summaries';
 import { Btn, Card, Empty, Facts, IconBtn, LabelBadge, Loaded, Screen, Section, Txt } from '../ui/basics';
 import { layout, useColors } from '../ui/theme';
@@ -26,12 +26,13 @@ export default function CallPage() {
 function Detail({ call: c }: { call: CallDetail }) {
   const { can } = useMe();
   const nav = useNav();
+  const { name } = useCallerName(c);
   const { client, patient } = c;
   return (
     <>
       <View style={layout.gap}>
         <Txt size={24} bold>
-          {callerOf(c)}
+          {name}
         </Txt>
         <LabelBadge of={CALL_STATUS[c.status]} />
         <Txt soft>

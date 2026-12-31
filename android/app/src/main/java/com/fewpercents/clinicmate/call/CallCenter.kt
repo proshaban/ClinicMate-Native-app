@@ -31,6 +31,8 @@ data class ActiveCall(
     val other: Other,
     val incoming: Boolean,
     val connected: Boolean,
+    /** Outgoing: the other phone rings. Not every network says so. */
+    val ringing: Boolean,
     /** SystemClock.elapsedRealtime() */
     val since: Long,
 )
@@ -45,6 +47,8 @@ data class State(
     val route: Route = Route.EARPIECE,
     val routes: Set<Route> = setOf(Route.EARPIECE, Route.SPEAKER),
 )
+
+fun ActiveCall.waitingText() = if (ringing) "Ringing…" else "Calling…"
 
 fun showPhone(phone: String) = if (phone.length == 10) "${phone.take(5)} ${phone.drop(5)}" else phone
 
@@ -142,6 +146,7 @@ object CallCenter {
   private var audio: CallAudio? = null
   private lateinit var ear: Ear
   private lateinit var ringer: Ringer
+  private val ringback = RingbackTone()
   private lateinit var awake: PowerManager.WakeLock
   private var wantsSpeaker = false
 
@@ -177,6 +182,7 @@ object CallCenter {
     if (next == state) return
     state = next
     if (next.rings.isNotEmpty() && next.call == null && accepting == null) ringer.start() else ringer.stop()
+    if (next.call?.ringing == true && !next.held) ringback.start() else ringback.stop()
     follow()
     watchers.toList().forEach { it(next) }
     settle()
@@ -515,6 +521,7 @@ object CallCenter {
             other = other(m),
             incoming = m.optString("direction") == "inbound",
             connected = connected,
+            ringing = !connected && m.optBoolean("phoneRings"),
             since = if (before?.connected == true) before.since else SystemClock.elapsedRealtime(),
         )
     if (line == null) {
@@ -659,6 +666,8 @@ object CallCenter {
   private val ENDED =
       mapOf(
           "no_answer" to "Nobody answered",
+          "busy" to "The line is busy",
+          "rejected" to "The call was declined",
           "failed" to "The call could not be placed",
           "hangup" to "The call was cut off",
           "normal_hangup" to "Call ended",
@@ -676,6 +685,7 @@ object CallCenter {
                 JSONObject()
                     .put("title", it.other.title)
                     .put("connected", it.connected)
+                    .put("ringing", it.ringing)
                     .put("seconds", (SystemClock.elapsedRealtime() - it.since) / 1000)
               } ?: JSONObject.NULL,
           )

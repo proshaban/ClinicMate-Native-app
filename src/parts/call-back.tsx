@@ -1,4 +1,5 @@
 import { Phone } from 'lucide-react-native';
+import { useContactName } from '../lib/contacts';
 import { useMe } from '../lib/hooks';
 import { clientName, showPhone } from '../lib/labels';
 import { dial, goOnline, useCalls } from '../lib/native';
@@ -11,10 +12,11 @@ type Props = { client: Reachable; patient?: Named; label?: string; icon?: boolea
 export function CallBack({ client, patient, label = 'Call back', icon, fill }: Props) {
   const { can } = useMe();
   const { status, call } = useCalls();
+  const saved = useContactName(client.phone);
   if (!can('calls.make')) return null;
 
   const phone = showPhone(client.phone);
-  const name = patient?.name ?? clientName(client);
+  const name = patient?.name ?? saved ?? clientName(client);
   const press = () => {
     if (status === 'offline') {
       return ask('Go online first', 'Calls go through the clinic’s number, so this phone has to be online. Then call again.', 'Go online', () => void goOnline());

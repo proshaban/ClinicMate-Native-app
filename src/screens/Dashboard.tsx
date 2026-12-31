@@ -1,4 +1,5 @@
 import { StyleSheet, View } from 'react-native';
+import { useContactName } from '../lib/contacts';
 import { REFRESH_MS, useApi, useMe } from '../lib/hooks';
 import { PATIENT_STATUS, showPhone } from '../lib/labels';
 import { istParts, showLongDay, showTime } from '../lib/time';
@@ -94,13 +95,7 @@ function Overview({ d }: { d: Dashboard }) {
           {d.missedToday.length ? (
             <Rows>
               {d.missedToday.map(c => (
-                <Row
-                  key={c.id}
-                  title={c.client?.name ?? showPhone(c.from)}
-                  note={showTime(c.startedAt)}
-                  action={c.client && <CallBack icon client={c.client} />}
-                  onPress={() => (c.client && can('clients.view') ? nav.navigate('Client', { id: c.client.id }) : nav.navigate('Call', { id: c.id }))}
-                />
+                <MissedRow key={c.id} call={c} />
               ))}
             </Rows>
           ) : (
@@ -121,6 +116,20 @@ function Overview({ d }: { d: Dashboard }) {
         </Rows>
       </Section>
     </>
+  );
+}
+
+function MissedRow({ call: c }: { call: Dashboard['missedToday'][number] }) {
+  const { can } = useMe();
+  const nav = useNav();
+  const saved = useContactName(c.client?.phone);
+  return (
+    <Row
+      title={saved ?? c.client?.name ?? showPhone(c.from)}
+      note={showTime(c.startedAt)}
+      action={c.client && <CallBack icon client={c.client} />}
+      onPress={() => (c.client && can('clients.view') ? nav.navigate('Client', { id: c.client.id }) : nav.navigate('Call', { id: c.id }))}
+    />
   );
 }
 

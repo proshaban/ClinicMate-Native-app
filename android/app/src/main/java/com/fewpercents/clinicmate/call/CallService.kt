@@ -135,7 +135,7 @@ class CallService : Service() {
     }
     return builder
         .setCategory(NotificationCompat.CATEGORY_CALL)
-        .setContentText(if (state.status == Status.RECONNECTING) "Connection lost, trying again…" else if (call.connected) "On a call" else "Calling…")
+        .setContentText(if (state.status == Status.RECONNECTING) "Connection lost, trying again…" else if (call.connected) "On a call" else call.waitingText())
         .setContentIntent(activity(CallActivity::class.java, null, null))
         .setStyle(NotificationCompat.CallStyle.forOngoingCall(person(call.other), service(HANG_UP, null)))
         .build()
