@@ -51,10 +51,16 @@ export const options = <K extends string>(labels: Record<K, string | { label: st
     label: typeof l === "string" ? l : l.label,
   }));
 
-/** The 10 digits of an Indian number, or null. The same rule as in Backend-CM/src/lib/phone.ts. */
-export function local10(typed: string): string | null {
-  if (!/^\+?\d+$/.test(typed) || /^\+(?!91)/.test(typed)) return null;
-  const digits = typed.replace(/^\+?0*/, '');
+/**
+ * A number as the backend keeps it, or null: 10 digits for India (a toll-free one
+ * has 11), otherwise + and the country code. The rule of Backend-CM/src/lib/phone.ts.
+ */
+export function dialable(typed: string): string | null {
+  const kept = typed.replace(/[^\d+*#]/g, '').replace(/^00/, '+');
+  if (!/^\+?\d+$/.test(kept)) return null;
+  if (/^\+(?!91)/.test(kept)) return /^\+[1-9]\d{7,14}$/.test(kept) ? kept : null;
+  const digits = kept.replace(/^\+?0*/, '');
+  if (/^18[06]0\d{7}$/.test(digits)) return digits;
   const national = digits.length === 12 ? digits.replace(/^91/, '') : digits;
   return /^[1-9]\d{9}$/.test(national) ? national : null;
 }

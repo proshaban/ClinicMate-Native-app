@@ -8,12 +8,16 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
+import android.provider.ContactsContract.CommonDataKinds.Phone
 import android.provider.Settings
+import com.facebook.react.bridge.Promise
 import com.facebook.react.bridge.ReactApplicationContext
 import com.fewpercents.clinicmate.call.Backend
 import com.fewpercents.clinicmate.call.CallCenter
 import com.fewpercents.clinicmate.call.RecordingPlayer
 import com.fewpercents.clinicmate.call.TestCall
+import kotlin.concurrent.thread
+import org.json.JSONArray
 import org.json.JSONObject
 
 /** What the pages in React Native need from Android. The other half is src/native/NativeClinic.ts. */
@@ -73,6 +77,23 @@ class ClinicModule(private val context: ReactApplicationContext) : NativeClinicS
 
   override fun dialNumber(phone: String) {
     main.post { CallCenter.dialNumber(phone) }
+  }
+
+  override fun getContacts(promise: Promise) {
+    // Reading thousands of them takes a moment
+    thread {
+      val people = JSONArray()
+      runCatching {
+        val columns = arrayOf(Phone.DISPLAY_NAME, Phone.NUMBER)
+        context.contentResolver.query(Phone.CONTENT_URI, columns, null, null, "${Phone.DISPLAY_NAME} COLLATE NOCASE")?.use {
+          while (it.moveToNext()) {
+            val number = it.getString(1) ?: continue
+            people.put(JSONObject().put("name", it.getString(0) ?: number).put("phone", number))
+          }
+        }
+      }
+      promise.resolve(people.toString())
+    }
   }
 
   override fun openCallScreen() {

@@ -484,7 +484,10 @@ object CallCenter {
       "ended" -> {
         val reason = m.optString("reason")
         if (callId == accepting) accepting = null
-        if (state.call?.other?.callId == callId) return callOver(ENDED[reason] ?: "Call ended")
+        if (state.call?.other?.callId == callId) {
+          val why = m.text("detail")?.let { "The call did not go through: $it" }
+          return callOver(why ?: ENDED[reason] ?: "Call ended")
+        }
         set(state.copy(rings = without))
         if (reason == "taken") notice("This call is already taken")
       }
@@ -587,7 +590,7 @@ object CallCenter {
   /** Calls a client, about one patient if given. */
   fun dial(clientId: String, patientId: String?) = dial(JSONObject().put("clientId", clientId).put("patientId", patientId))
 
-  /** Calls any Indian number, given as its 10 digits. */
+  /** Calls any number, as the dialer has it. */
   fun dialNumber(phone: String) = dial(JSONObject().put("phone", phone))
 
   /** While still connecting, the call waits for that. */

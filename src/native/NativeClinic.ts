@@ -22,6 +22,8 @@ export interface Spec extends TurboModule {
   goOffline(): void;
   dial(clientId: string, patientId: string | null): void;
   dialNumber(phone: string): void;
+  /** The phone's contacts as JSON; empty without the permission. */
+  getContacts(): Promise<string>;
   openCallScreen(): void;
   toast(text: string): void;
 

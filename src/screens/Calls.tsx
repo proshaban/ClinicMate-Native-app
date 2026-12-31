@@ -32,7 +32,7 @@ export default function CallsPage() {
     setTab('history');
   }
   if (!can('calls.make')) return <History params={params} shown />;
-  if (!can('calls.view')) return <Dialer />;
+  if (!can('calls.view')) return <Dialer shown />;
   return (
     <View style={layout.fill}>
       <View accessibilityRole="tablist" style={[layout.row, { backgroundColor: c.surface }]}>
@@ -56,7 +56,7 @@ export default function CallsPage() {
         <History params={params} shown={tab === 'history'} />
       </View>
       <View style={tab === 'dialer' ? layout.fill : styles.hidden}>
-        <Dialer />
+        <Dialer shown={tab === 'dialer'} />
       </View>
     </View>
   );
