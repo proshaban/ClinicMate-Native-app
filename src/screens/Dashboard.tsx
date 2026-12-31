@@ -1,9 +1,10 @@
 import { StyleSheet, View } from 'react-native';
-import { useApi, useMe } from '../lib/hooks';
+import { REFRESH_MS, useApi, useMe } from '../lib/hooks';
 import { PATIENT_STATUS, showPhone } from '../lib/labels';
 import { istParts, showLongDay, showTime } from '../lib/time';
 import type { Dashboard, PatientStatus } from '../lib/types';
 import { useNav } from '../nav';
+import { CallBack } from '../parts/call-back';
 import { PatientRow } from '../parts/rows';
 import { Empty, Loaded, LabelBadge, Row, Rows, Screen, Section, Txt } from '../ui/basics';
 import { useColors } from '../ui/theme';
@@ -12,7 +13,7 @@ import { Pressable } from 'react-native';
 export default function DashboardPage() {
   const { can } = useMe();
   const may = can('dashboard.view');
-  const dashboard = useApi<Dashboard>('/api/dashboard', { enabled: may, refetchInterval: 10_000 });
+  const dashboard = useApi<Dashboard>('/api/dashboard', { enabled: may, refetchInterval: REFRESH_MS });
   return (
     <Screen onRefresh={may ? dashboard.refetch : undefined}>
       <Txt soft>{showLongDay(new Date().toISOString())}</Txt>
@@ -97,6 +98,7 @@ function Overview({ d }: { d: Dashboard }) {
                   key={c.id}
                   title={c.client?.name ?? showPhone(c.from)}
                   note={showTime(c.startedAt)}
+                  action={c.client && <CallBack icon client={c.client} />}
                   onPress={() => (c.client && can('clients.view') ? nav.navigate('Client', { id: c.client.id }) : nav.navigate('Call', { id: c.id }))}
                 />
               ))}

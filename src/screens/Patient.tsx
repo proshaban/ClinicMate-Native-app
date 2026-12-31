@@ -1,13 +1,13 @@
-import { Bot, Pencil, Phone, Trash2 } from 'lucide-react-native';
+import { Bot, Pencil, Trash2 } from 'lucide-react-native';
 import { useState } from 'react';
 import { View } from 'react-native';
 import { api } from '../lib/api';
-import { useAction, useApi, useApiList, useMe } from '../lib/hooks';
+import { REFRESH_MS, useAction, useApi, useApiList, useMe } from '../lib/hooks';
 import { clientName, PATIENT_STATUS, RELATION, showPhone } from '../lib/labels';
-import { dial, goOnline, useCalls } from '../lib/native';
 import { showDateTime } from '../lib/time';
 import type { Call, PatientProfile } from '../lib/types';
 import { useNav, useParams } from '../nav';
+import { CallBack } from '../parts/call-back';
 import { assigneeValue, PatientForm, toAssignee, useAssignees } from '../parts/patient-form';
 import { CallRow } from '../parts/rows';
 import { PatientSummaries } from '../parts/summaries';
@@ -24,16 +24,10 @@ export default function PatientPage() {
 function Profile({ patient: p }: { patient: PatientProfile }) {
   const { can, me } = useMe();
   const nav = useNav();
-  const { status, call } = useCalls();
   const [editing, setEditing] = useState(false);
   const callNow = useAction(() => api('POST', `/api/patients/${p.id}/call`), { success: 'The AI is calling now' });
   const remove = useAction(() => api('DELETE', `/api/patients/${p.id}`), { success: 'Patient deleted', onDone: () => nav.goBack() });
   const phone = showPhone(p.phone);
-
-  const callMyself = () => {
-    if (status === 'online') ask(`Call ${p.name}?`, `${phone} rings from the clinic’s number.`, 'Call', () => dial(p.id));
-    else ask('Go online first', 'Calls go through the clinic’s number, so this phone has to be online.', 'Go online', () => void goOnline());
-  };
   return (
     <>
       <View style={layout.gap}>
@@ -46,7 +40,7 @@ function Profile({ patient: p }: { patient: PatientProfile }) {
         </View>
         {can('calls.make') && (
           <View style={[layout.row, layout.gap]}>
-            <Btn fill kind="primary" icon={Phone} title="Call myself" disabled={call !== null} onPress={callMyself} />
+            <CallBack fill client={p.client} patient={p} label="Call myself" />
             <Btn
               fill
               icon={Bot}
@@ -95,7 +89,7 @@ function Profile({ patient: p }: { patient: PatientProfile }) {
 }
 
 function PatientCalls({ id }: { id: string }) {
-  const calls = useApiList<Call>('/api/calls', { patientId: id, pageSize: 10 }, { refetchInterval: 10_000 });
+  const calls = useApiList<Call>('/api/calls', { patientId: id, pageSize: 10 }, { refetchInterval: REFRESH_MS });
   const all = calls.data?.pages.flatMap(p => p.data) ?? [];
   return (
     <Section title="Calls">

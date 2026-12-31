@@ -5,13 +5,15 @@ import android.content.SharedPreferences
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
+import java.io.File
 import java.security.KeyStore
+import java.util.concurrent.Executors
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
-/** What survives closing the app: the login token, encrypted, and the wish to be online. */
+/** What survives closing the app: the login token and what the pages showed, encrypted, and the wish to be online. */
 class Session(context: Context) {
   private val prefs: SharedPreferences = context.getSharedPreferences("session", Context.MODE_PRIVATE)
 
@@ -34,6 +36,7 @@ class Session(context: Context) {
       cached = value
       read = true
       prefs.edit().apply { if (value == null) remove("token") else putString("token", encrypt(value)) }.apply()
+      if (value == null) files.execute { cache.delete() }
     }
 
   /** When the login's 90 days last began, by the phone's clock. */
@@ -45,6 +48,27 @@ class Session(context: Context) {
     get() = prefs.getBoolean("online", false)
     set(value) = prefs.edit().putBoolean("online", value).apply()
 
+  // ── What the pages showed last ────────────────────────────────────────
+
+  private val cache = File(context.noBackupFilesDir, "pages")
+  /** One at a time and in order, so that nothing is written after a logout. */
+  private val files = Executors.newSingleThreadExecutor()
+
+  fun readCache(): String? {
+    if (!cache.exists()) return null
+    if (System.currentTimeMillis() - cache.lastModified() !in 0..CACHE_MS) {
+      files.execute { cache.delete() }
+      return null
+    }
+    return runCatching { decrypt(cache.readText()) }.getOrNull()
+  }
+
+  fun writeCache(json: String) {
+    files.execute { if (token != null) runCatching { cache.writeText(encrypt(json)) } }
+  }
+
+  // The first use of the key makes it: not twice at the same time
+  @Synchronized
   private fun key(): SecretKey {
     val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
     (store.getKey(ALIAS, null) as? SecretKey)?.let { return it }
@@ -72,5 +96,6 @@ class Session(context: Context) {
     const val ALIAS = "clinicmate.session"
     const val CIPHER = "AES/GCM/NoPadding"
     const val IV_BYTES = 12
+    const val CACHE_MS = 24 * 3600_000L
   }
 }

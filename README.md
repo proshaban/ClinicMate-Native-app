@@ -53,7 +53,9 @@ The backend's address is `API_URL` in `android/app/build.gradle`. For a single b
 
 ## Calls
 
-Switch to **Online** at the top. From then on calls ring on the phone, also when the app is closed or the phone is locked.
+Switch to **Online** at the top. From then on calls ring on the phone at any hour, also when the app is closed or the phone is locked. It stays that way until you switch it off or log out.
+
+**Call back**, next to every call in the history, rings the caller from the clinic's number. The caller need not be a patient yet.
 
 | Button | What it does |
 |---|---|
@@ -70,6 +72,8 @@ Switch to **Online** at the top. From then on calls ring on the phone, also when
 - An incoming call sends a push message through Firebase. It only wakes the app, which then connects to the backend and learns who is calling.
 - A ringing or running call lives in a foreground service, so it goes on without the screens. They use Android's own Telecom system, which keeps them apart from SIM calls.
 - A login lasts 90 days and is renewed while the app is in use. A new password ends it at once. Its token is encrypted with a key from the Android Keystore.
+- To spare the battery, only the page on screen asks the server for news, once a minute and when a call starts or ends. Nothing is asked while the app is in the background.
+- The dashboard and the first patients and calls are kept on the phone, encrypted, so that the app opens with them. They are not used after 24 hours, and deleted on logout.
 - Menus and buttons follow the permissions of the signed-in person. The backend enforces them.
 - All times are Indian time, whatever the phone's time zone.
 - Sarvam and Plivo keys never belong here: an admin enters them under Settings, API keys.

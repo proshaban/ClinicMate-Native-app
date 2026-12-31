@@ -10,7 +10,7 @@ export type Calls = {
   call: { title: string; connected: boolean; seconds: number } | null;
 };
 
-let calls: Calls = { status: 'offline', rings: [], call: null };
+let calls: Calls = JSON.parse(Native.getCalls());
 const listeners = new Set<() => void>();
 let watching = false;
 
@@ -30,7 +30,7 @@ export const useCalls = () => useSyncExternalStore(subscribe, () => calls);
 
 export const toast = (text: string) => Native.toast(text);
 export const { dial, goOffline, openCallScreen } = {
-  dial: (patientId: string) => Native.dial(patientId),
+  dial: (clientId: string, patientId?: string) => Native.dial(clientId, patientId ?? null),
   goOffline: () => Native.goOffline(),
   openCallScreen: () => Native.openCallScreen(),
 };

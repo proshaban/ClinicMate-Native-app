@@ -6,6 +6,7 @@ import { useAction, useApi, useMe } from '../lib/hooks';
 import { clientName, showPhone } from '../lib/labels';
 import type { ClientProfile } from '../lib/types';
 import { useNav, useParams } from '../nav';
+import { CallBack } from '../parts/call-back';
 import { ClientForm } from '../parts/client-form';
 import { PatientForm } from '../parts/patient-form';
 import { CallRow, PatientRow } from '../parts/rows';
@@ -37,6 +38,7 @@ function Profile({ client: c }: { client: ClientProfile }) {
           </Txt>
           {c.doNotCall && <Badge tone="warn">Do not call</Badge>}
         </View>
+        <CallBack client={c} label="Call" />
         <View style={layout.wrap}>
           {can('clients.update') && <Btn small icon={Pencil} title="Edit" onPress={() => setForm('edit')} />}
           {can('clients.delete') && (

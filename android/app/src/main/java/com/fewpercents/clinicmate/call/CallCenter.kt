@@ -70,6 +70,10 @@ object CallCenter {
   private const val DOUBT_MS = 2_500L
   /** Going from one screen to another is not leaving the app. */
   private const val LEAVE_MS = 5_000L
+  /** Connecting for longer than this is shown; before, there is nothing to worry about. */
+  private const val SLOW_MS = 6_000L
+  /** How long a call to be made waits for the connection. */
+  private const val DIAL_WAIT_MS = 15_000L
   private const val REGISTER_AGAIN_MS = 12 * 3600_000L
   private const val RENEW_AGAIN_MS = 24 * 3600_000L
 
@@ -77,6 +81,11 @@ object CallCenter {
   lateinit var session: Session
     private set
 
+  /**
+   * Its status is what people care about: online, whether or not the phone is
+   * connected this moment. [ready] tells the latter.
+   */
+  @Volatile
   var state = State()
     private set
 
@@ -105,7 +114,18 @@ object CallCenter {
 
   private var ws: WebSocket? = null
   private var connecting = false
+  /** Connected, and the backend answers. */
+  private var ready = false
   private var tries = 0
+  private var slowing = false
+  private val slow = Runnable { if (wanted && !ready) set(state.copy(status = Status.RECONNECTING)) }
+
+  /** The client, and the patient if any, to call once connected. */
+  private var toDial: Pair<String, String?>? = null
+  private val tooLate = Runnable {
+    if (toDial != null) notice("There is no connection right now. Try the call again later.")
+    toDial = null
+  }
   private var waiting = false
   private val retry = Runnable {
     waiting = false
@@ -129,6 +149,7 @@ object CallCenter {
     if (::context.isInitialized) return
     context = app.applicationContext
     session = Session(context)
+    if (session.wantsOnline && session.token != null) state = State(status = Status.ONLINE)
     ear = Ear(context) { follow() }
     ringer = Ringer(context)
     awake =
@@ -172,9 +193,10 @@ object CallCenter {
     }
     if (wanted) {
       if (ws == null && !connecting && !waiting) connectSoon(0)
-    } else if (ws != null || waiting) {
+    } else if (ws != null || waiting || slowing) {
       disconnect()
-      if (session.wantsOnline) set(state.copy(status = Status.CONNECTING))
+      // A push message finds the phone, so it is as online as before
+      if (session.wantsOnline) set(state.copy(status = Status.ONLINE))
     }
   }
 
@@ -212,8 +234,7 @@ object CallCenter {
     if (busy && !waking) return // already hears of everything
     stayAwake()
     main.removeCallbacks(doubt)
-    if (ws != null && state.status == Status.ONLINE) main.postDelayed(doubt, DOUBT_MS)
-    if (state.status == Status.OFFLINE) set(state.copy(status = Status.CONNECTING))
+    if (ready) main.postDelayed(doubt, DOUBT_MS)
     settle()
     if (ws == null && !connecting) connectSoon(0)
   }
@@ -300,6 +321,8 @@ object CallCenter {
     if (state.call != null) hangup()
     session.wantsOnline = false
     main.removeCallbacks(lost)
+    main.removeCallbacks(tooLate)
+    toDial = null
     awoken()
     accepting = null
     disconnect()
@@ -310,8 +333,11 @@ object CallCenter {
 
   private fun disconnect() {
     main.removeCallbacks(retry)
+    main.removeCallbacks(slow)
+    slowing = false
     waiting = false
     connecting = false
+    ready = false
     tries = 0
     val open = ws
     ws = null
@@ -329,6 +355,10 @@ object CallCenter {
   }
 
   private fun connectSoon(delay: Long) {
+    if (!slowing) {
+      slowing = true
+      main.postDelayed(slow, SLOW_MS)
+    }
     main.removeCallbacks(retry)
     waiting = true
     main.postDelayed(retry, delay)
@@ -386,8 +416,10 @@ object CallCenter {
   }
 
   private fun tryAgain() {
+    val wasReady = ready
+    ready = false
     if (!wanted) return
-    if (state.call != null && state.status == Status.ONLINE) {
+    if (state.call != null && wasReady) {
       main.removeCallbacks(lost)
       main.postDelayed(lost, LOST_MS)
     }
@@ -395,15 +427,13 @@ object CallCenter {
     if (state.rings.isNotEmpty()) stayAwake()
     accepting = null
     connectSoon(minOf(500L shl minOf(tries++, 10), RETRY_MAX_MS))
-    set(state.copy(status = Status.RECONNECTING, rings = emptyList()))
+    // In a call one hears it at once; otherwise it is mostly back before anyone notices
+    set(state.copy(status = if (state.call != null) Status.RECONNECTING else state.status, rings = emptyList()))
   }
 
-  private fun send(type: String, callId: String? = null, patientId: String? = null): Boolean {
-    val message = JSONObject().put("type", type)
-    callId?.let { message.put("callId", it) }
-    patientId?.let { message.put("patientId", it) }
-    return ws?.send(message.toString()) ?: false
-  }
+  private fun send(type: String, callId: String? = null): Boolean = send(JSONObject().put("type", type).put("callId", callId))
+
+  private fun send(message: JSONObject): Boolean = ws?.send(message.toString()) ?: false
 
   // ── Messages from the backend ─────────────────────────────────────────
 
@@ -424,7 +454,10 @@ object CallCenter {
     when (m.optString("type")) {
       "ready" -> {
         connecting = false
+        ready = true
         tries = 0
+        main.removeCallbacks(slow)
+        slowing = false
         main.removeCallbacks(lost)
         set(state.copy(status = Status.ONLINE, rings = emptyList()))
         // A call that goes on is named straight after "ready"
@@ -434,6 +467,7 @@ object CallCenter {
           main.removeCallbacks(sleep)
           main.postDelayed(sleep, ANNOUNCE_MS)
         }
+        dialNow()
       }
       "ringing" -> {
         val ring = other(m)
@@ -550,12 +584,27 @@ object CallCenter {
 
   // ── What the person does ──────────────────────────────────────────────
 
-  fun dial(patientId: String) {
-    when {
-      state.call != null -> notice("Finish the call you are on first")
-      state.status != Status.ONLINE || !send("dial", patientId = patientId) ->
-          notice("Go online first, then call again")
-    }
+  /** Calls a client, about one patient if given. While still connecting, the call waits for that. */
+  fun dial(clientId: String, patientId: String?) {
+    if (state.call != null) return notice("Finish the call you are on first")
+    if (!session.wantsOnline) return notice("Go online first, then call again")
+    toDial = clientId to patientId
+    main.removeCallbacks(tooLate)
+    main.postDelayed(tooLate, DIAL_WAIT_MS)
+    dialNow()
+    if (toDial == null) return
+    notice("Connecting. The call starts in a moment.")
+    if (ws == null && !connecting) connectSoon(0) // don't wait for the next try
+  }
+
+  private fun dialNow() {
+    val (clientId, patientId) = toDial ?: return
+    if (!ready) return
+    // Not from the pocket: the microphone opens only while the app is on screen
+    val call = JSONObject().put("type", "dial").put("clientId", clientId).put("patientId", patientId)
+    if (MainActivity.visible && !send(call)) return
+    toDial = null
+    main.removeCallbacks(tooLate)
   }
 
   /** From CallActivity only: the microphone may be opened just while the app is on screen. */

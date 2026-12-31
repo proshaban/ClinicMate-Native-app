@@ -7,7 +7,8 @@ import { useEffect } from 'react';
 import { AppState, StatusBar, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { ApiError, setToken } from './lib/api';
-import { useApi, useMe, useToken } from './lib/hooks';
+import { loadCache, saveCache } from './lib/cache';
+import { useApi, useMe, useRefreshAfterCalls, useToken } from './lib/hooks';
 import type { Me } from './lib/types';
 import type { Screens, Tabs } from './nav';
 import { CallBar, OnlineSwitch } from './parts/online';
@@ -32,12 +33,13 @@ import { layout, useColors, useDark } from './ui/theme';
 const queries = new QueryClient({
   defaultOptions: {
     queries: {
-      staleTime: 5000,
+      gcTime: 3600_000, // a page opened again shows what it had
       // Asking again helps only when the server or the network was the problem
       retry: (count, error) => count < 2 && !(error instanceof ApiError && error.status >= 400 && error.status < 500),
     },
   },
 });
+loadCache(queries);
 
 const Tab = createBottomTabNavigator<Tabs>();
 const Stack = createNativeStackNavigator<Screens>();
@@ -46,8 +48,11 @@ export default function App() {
   const c = useColors();
   const dark = useDark();
   useEffect(() => {
-    // Lists refresh themselves only while the app is on screen
-    const watch = AppState.addEventListener('change', state => focusManager.setFocused(state === 'active'));
+    // Nothing is fetched while the app is not on screen
+    const watch = AppState.addEventListener('change', state => {
+      focusManager.setFocused(state === 'active');
+      if (state === 'background') saveCache(queries);
+    });
     return () => watch.remove();
   }, []);
   const base = dark ? DarkTheme : DefaultTheme;
@@ -93,6 +98,7 @@ function Gate() {
 const Online = () => <OnlineSwitch />;
 
 function Pages() {
+  useRefreshAfterCalls();
   return (
     <Stack.Navigator screenOptions={{ headerRight: Online, headerBackButtonDisplayMode: 'minimal' }}>
       <Stack.Screen name="Tabs" component={TabPages} options={{ headerShown: false }} />

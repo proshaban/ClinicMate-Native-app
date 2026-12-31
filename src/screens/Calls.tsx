@@ -1,7 +1,7 @@
 import { type RouteProp, useRoute } from '@react-navigation/native';
 import { useState } from 'react';
 import { ScrollView, StyleSheet } from 'react-native';
-import { useApiList } from '../lib/hooks';
+import { REFRESH_MS, useApiList } from '../lib/hooks';
 import { CALL_STATUS, CALL_TYPE, options } from '../lib/labels';
 import { dayAfter, istIso } from '../lib/time';
 import type { Call } from '../lib/types';
@@ -35,7 +35,7 @@ export default function CallsPage() {
   const calls = useApiList<Call>(
     '/api/calls',
     { q, status, type, handledBy, from: from && istIso(from, '00:00'), to: to && dayAfter(to) },
-    { refetchInterval: 10_000 },
+    { refetchInterval: REFRESH_MS },
   );
   return (
     <LongList

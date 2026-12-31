@@ -44,7 +44,13 @@ class ClinicModule(private val context: ReactApplicationContext) : NativeClinicS
     if (token == null) main.post { CallCenter.signOut() } else main.post { CallCenter.signedIn(token) }
   }
 
+  override fun getCache(): String? = CallCenter.session.readCache()
+
+  override fun setCache(json: String) = CallCenter.session.writeCache(json)
+
   // ── Calls ─────────────────────────────────────────────────────────────
+
+  override fun getCalls() = CallCenter.asJson()
 
   override fun watchCalls() {
     main.post {
@@ -61,8 +67,8 @@ class ClinicModule(private val context: ReactApplicationContext) : NativeClinicS
     main.post { CallCenter.goOffline() }
   }
 
-  override fun dial(patientId: String) {
-    main.post { CallCenter.dial(patientId) }
+  override fun dial(clientId: String, patientId: String?) {
+    main.post { CallCenter.dial(clientId, patientId) }
   }
 
   override fun openCallScreen() {

@@ -1,8 +1,8 @@
-import { StyleSheet, View } from 'react-native';
+import { View } from 'react-native';
 import { useApi } from '../../lib/hooks';
 import { WEEKDAYS } from '../../lib/time';
 import type { CallSettings, Limits } from '../../lib/types';
-import { ask, Card, Loaded, Txt } from '../../ui/basics';
+import { ask, Loaded, Txt } from '../../ui/basics';
 import { Checkbox, NumberInput, Switch, TimeField } from '../../ui/fields';
 import { layout } from '../../ui/theme';
 import { Group, SettingsForm } from './form';
@@ -101,37 +101,13 @@ function Fields({ v, limits, change }: { v: CallSettings; limits: Limits; change
           disabled={!v.aiEnabled}
           hint={
             v.aiEnabled
-              ? 'During opening hours, calls ring for the member the patient is assigned to, or else for everyone who is online. The AI answers when nobody is online, all decline, or the time below is up.'
+              ? 'At any hour, calls ring for the member the patient is assigned to, or else for everyone who is online. The AI answers when nobody is online, all decline, or the time below is up.'
               : 'Always, while the AI is off.'
           }
           checked={v.ringMemberFirst || !v.aiEnabled}
           onChange={ringMemberFirst => change({ ringMemberFirst })}
         />
         {number('memberRingSeconds', 'Ring the team for (seconds)')}
-      </Group>
-
-      <Group title="Opening hours">
-        <Card style={styles.week}>
-          {v.businessHours.map((day, i) => {
-            const set = (part: Partial<typeof day>) => change({ businessHours: v.businessHours.map((d, k) => (k === i ? { ...d, ...part } : d)) });
-            return (
-              <View key={WEEKDAYS[i]} style={[layout.wrap, styles.day]}>
-                <View style={styles.name}>
-                  <Checkbox label={WEEKDAYS[i]} checked={day.open} onChange={open => set({ open })} />
-                </View>
-                {day.open ? (
-                  <>
-                    <TimeField bare label={`${WEEKDAYS[i]} from`} value={day.start} onChange={start => set({ start })} />
-                    <Txt soft>to</Txt>
-                    <TimeField bare label={`${WEEKDAYS[i]} until`} value={day.end} onChange={end => set({ end })} />
-                  </>
-                ) : (
-                  <Txt soft>Closed</Txt>
-                )}
-              </View>
-            );
-          })}
-        </Card>
       </Group>
 
       <Group title="Every call">
@@ -141,5 +117,3 @@ function Fields({ v, limits, change }: { v: CallSettings; limits: Limits; change
     </>
   );
 }
-
-const styles = StyleSheet.create({ week: { gap: 4, paddingHorizontal: 12, paddingVertical: 8 }, day: { minHeight: 46 }, name: { width: 134 } });

@@ -1,15 +1,14 @@
-import { useQuery } from '@tanstack/react-query';
 import { Pause, Play, RotateCcw } from 'lucide-react-native';
 import { useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
-import { api } from '../lib/api';
-import { useMe } from '../lib/hooks';
+import { useApi, useMe } from '../lib/hooks';
 import { CALL_STATUS, CALL_TYPE, QUALITY, showPhone } from '../lib/labels';
 import { toast } from '../lib/native';
 import { showDateTime, showDuration } from '../lib/time';
 import type { CallDetail } from '../lib/types';
 import { useNav, useParams } from '../nav';
 import Native from '../native/NativeClinic';
+import { CallBack } from '../parts/call-back';
 import { callerOf, talkedWith } from '../parts/rows';
 import { SummaryCard } from '../parts/summaries';
 import { Btn, Card, Empty, Facts, IconBtn, LabelBadge, Loaded, Screen, Section, Txt } from '../ui/basics';
@@ -20,12 +19,7 @@ const unfinished = (c: CallDetail) => !c.endedAt || c.summaryState === 'pending'
 
 export default function CallPage() {
   const { id } = useParams<'Call'>();
-  const path = `/api/calls/${id}`;
-  const call = useQuery({
-    queryKey: [path],
-    queryFn: () => api<CallDetail>('GET', path),
-    refetchInterval: ({ state }) => (state.data && unfinished(state.data) ? 5000 : false),
-  });
+  const call = useApi<CallDetail>(`/api/calls/${id}`, { refetchInterval: c => (c && unfinished(c) ? 5000 : false) });
   return <Screen onRefresh={call.refetch}><Loaded query={call}>{c => <Detail call={c} />}</Loaded></Screen>;
 }
 
@@ -43,6 +37,7 @@ function Detail({ call: c }: { call: CallDetail }) {
         <Txt soft>
           {CALL_TYPE[c.type]}, {showDateTime(c.startedAt)}
         </Txt>
+        {client && <CallBack client={client} />}
         <View style={layout.wrap}>
           {client && can('clients.view') && <Btn small title="Open client" onPress={() => nav.navigate('Client', { id: client.id })} />}
           {patient && can('patients.view') && <Btn small title="Open patient" onPress={() => nav.navigate('Patient', { id: patient.id })} />}

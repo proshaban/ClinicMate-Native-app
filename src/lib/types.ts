@@ -18,6 +18,8 @@ export type Me = Named & {
 };
 
 export type ClientRef = { id: string; name: string | null; phone: string };
+/** With what one should know before calling them. */
+export type Reachable = ClientRef & { doNotCall: boolean };
 export type Client = ClientRef & { doNotCall: boolean; createdAt: string; updatedAt: string };
 export type ClientRow = Client & { patients: (Named & { status: PatientStatus })[] };
 export type ClientProfile = Client & { patients: Patient[]; calls: Call[]; summaries: Summary[] };
@@ -58,7 +60,7 @@ export type Call = {
   status: CallStatus;
   handledBy: "ai" | "member";
   user: Named | null;
-  client: ClientRef | null;
+  client: Reachable | null;
   patient: Named | null;
   from: string;
   to: string;
@@ -107,7 +109,7 @@ export type Dashboard = {
     byStatus: Partial<Record<CallStatus, number>>;
     live: number;
   };
-  missedToday: { id: string; from: string; startedAt: string; client: { id: string; name: string | null } | null }[];
+  missedToday: { id: string; from: string; startedAt: string; client: Reachable | null }[];
   visitsToday: Patient[];
   overdueVisits: number;
   emergencies: Patient[];

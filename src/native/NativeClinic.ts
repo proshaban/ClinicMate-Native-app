@@ -10,11 +10,17 @@ export interface Spec extends TurboModule {
   /** null logs out and goes offline. */
   setToken(token: string | null): void;
 
+  /** What the pages showed last, see src/lib/cache.ts. Gone after a day, and on logout. */
+  getCache(): string | null;
+  setCache(json: string): void;
+
+  /** How calls stand now. */
+  getCalls(): string;
   /** From now on `onCalls` tells every change, first the present state. */
   watchCalls(): void;
   goOnline(): void;
   goOffline(): void;
-  dial(patientId: string): void;
+  dial(clientId: string, patientId: string | null): void;
   openCallScreen(): void;
   toast(text: string): void;
 

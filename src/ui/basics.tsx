@@ -53,11 +53,21 @@ export function Btn({ title, onPress, icon: Icon, kind = 'plain', small, disable
   );
 }
 
-export function IconBtn({ label, icon: Icon, onPress, color }: { label: string; icon: LucideIcon; onPress: () => void; color?: string }) {
+type IconBtnProps = { label: string; icon: LucideIcon; onPress: () => void; color?: string; accent?: boolean; disabled?: boolean };
+export function IconBtn({ label, icon: Icon, onPress, color, accent, disabled }: IconBtnProps) {
   const c = useColors();
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} hitSlop={4} android_ripple={{ color: c.line, borderless: true }} style={styles.icon}>
-      <Icon size={20} color={color ?? c.soft} />
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ disabled: Boolean(disabled) }}
+      disabled={disabled}
+      onPress={onPress}
+      hitSlop={4}
+      android_ripple={{ color: c.line, borderless: true }}
+      style={[styles.icon, disabled && styles.off]}
+    >
+      <Icon size={20} color={color ?? (accent ? c.accent : c.soft)} />
     </Pressable>
   );
 }
@@ -84,16 +94,17 @@ export function Rows({ children }: { children: ReactNode }) {
   const c = useColors();
   return <View style={[styles.card, styles.rows, { backgroundColor: c.surface, borderColor: c.line }]}>{children}</View>;
 }
-type RowProps = { title: string; note?: string | null; lead?: ReactNode; right?: ReactNode; below?: ReactNode; onPress?: () => void };
-export function Row({ title, note, lead, right, below, onPress }: RowProps) {
+/** `action`: a button of its own beside what `onPress` opens. */
+type RowProps = { title: string; note?: string | null; lead?: ReactNode; right?: ReactNode; below?: ReactNode; action?: ReactNode; onPress?: () => void };
+export function Row({ title, note, lead, right, below, action, onPress }: RowProps) {
   const c = useColors();
-  return (
+  const row = (
     <Pressable
       accessibilityRole={onPress ? 'button' : undefined}
       onPress={onPress}
       disabled={!onPress}
       android_ripple={{ color: c.raised }}
-      style={[styles.item, { borderColor: c.line }]}
+      style={[styles.item, action ? layout.fill : [styles.line, { borderColor: c.line }]]}
     >
       {lead}
       <View style={styles.itemText}>
@@ -106,8 +117,15 @@ export function Row({ title, note, lead, right, below, onPress }: RowProps) {
         {below}
       </View>
       {right}
-      {onPress && <ChevronRight size={18} color={c.soft} />}
+      {onPress && !action && <ChevronRight size={18} color={c.soft} />}
     </Pressable>
+  );
+  if (!action) return row;
+  return (
+    <View style={[layout.row, styles.line, styles.withAction, { borderColor: c.line }]}>
+      {row}
+      {action}
+    </View>
   );
 }
 
@@ -205,10 +223,13 @@ const styles = StyleSheet.create({
   btnBig: { minHeight: 46, paddingHorizontal: 16 },
   btnSmall: { minHeight: 36, paddingHorizontal: 12 },
   icon: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
+  off: { opacity: 0.4 },
   badge: { alignSelf: 'flex-start', borderRadius: 6, paddingHorizontal: 8, paddingVertical: 2 },
   card: { borderWidth: 1, borderRadius: 12, padding: 16 },
   rows: { padding: 0, overflow: 'hidden' },
-  item: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingVertical: 12, borderBottomWidth: StyleSheet.hairlineWidth },
+  item: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingVertical: 12 },
+  line: { borderBottomWidth: StyleSheet.hairlineWidth },
+  withAction: { paddingRight: 8 },
   itemText: { flex: 1, gap: 2 },
   section: { gap: 8 },
   sectionHead: { minHeight: 36 },

@@ -9,6 +9,7 @@ import type { Call, Patient } from '../lib/types';
 import { useNav } from '../nav';
 import { Badge, Empty, Failed, LabelBadge, Row, Txt, usePull, Wait } from '../ui/basics';
 import { layout, useColors } from '../ui/theme';
+import { CallBack } from './call-back';
 
 /** The other person's name, or number, or what is known of a hidden one. */
 export const callerOf = (c: Call) => (c.client ? clientName(c.client) : c.callerName ?? showPhone(c.type.startsWith('inbound') ? c.from : c.to));
@@ -37,6 +38,7 @@ export function CallRow({ call: c }: { call: Call }) {
           </View>
         </>
       }
+      action={c.client && <CallBack icon client={c.client} />}
       onPress={() => nav.navigate('Call', { id: c.id })}
     />
   );
